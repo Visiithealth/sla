@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FETCHER · inbound SLA, queue + campaign</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #171e26; --line: #26313d; --ink: #e6edf3; --dim: #8b98a5;
+    --good: #2e9e5b; --mid: #c9992a; --bad: #c4453d; --acc: #4b9fff;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f4f6f8; --panel:#fff; --line:#dfe5ea; --ink:#16202a; --dim:#5d6b78; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif; }
+  header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  h1 { font-size:17px; margin:0; letter-spacing:.6px; }
+  h1 span { color:var(--dim); font-weight:400; font-size:13px; letter-spacing:.2px; }
+  select, button, input[type=search] { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:7px; padding:7px 10px; font-size:14px; }
+  button { cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:transparent; }
+  .shell { display:flex; gap:18px; align-items:flex-start; }
+  .side { position:sticky; top:12px; flex:0 0 196px; display:flex; flex-direction:column; gap:4px;
+          background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; }
+  .side .sh { color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.7px; padding:2px 8px 8px; }
+  .content { flex:1 1 auto; min-width:0; }
+  .tab { display:block; width:100%; text-align:left; font-weight:600; box-shadow:inset 3px 0 0 transparent; }
+  .tab:hover { border-color:var(--acc); }
+  .tab[aria-selected="true"] { border-color:var(--line); color:var(--ink); font-weight:700; background:rgba(75,159,255,.12); box-shadow:inset 3px 0 0 var(--acc); }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; }
+  .share { display:inline-block; height:8px; border-radius:3px; background:var(--acc); vertical-align:middle; }
+  .spacer { flex:1 1 auto; }
+  .stamp { color:var(--dim); font-size:12px; }
+  main { padding:12px 16px 40px; max-width:1680px; margin:0 auto; }
+  .tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 16px 0; max-width:1680px; margin:0 auto; }
+  .qp { flex:1 1 340px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+  .qp > summary { cursor:pointer; list-style:none; }
+  .qp > summary::-webkit-details-marker { display:none; }
+  .qp > summary::before { content:'▸ '; color:var(--dim); }
+  .qp[open] > summary::before { content:'▾ '; color:var(--dim); }
+  .qbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:10px 0 8px; }
+  .qbar input[type=search] { flex:1 1 140px; min-width:120px; }
+  .qlist { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:2px 10px; max-height:230px; overflow:auto;
+           border-top:1px solid var(--line); padding-top:8px; }
+  .qlist label { display:flex; gap:6px; align-items:center; font-size:13px; padding:2px 0; cursor:pointer; }
+  .qlist.wide { grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); }
+  .qlist .n { color:var(--dim); margin-left:auto; font-variant-numeric:tabular-nums; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:14px 0 16px; }
+  .kpi { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .kpi b { display:block; font-size:22px; font-weight:700; }
+  .kpi i { font-style:normal; color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.6px; }
+  h2 { font-size:13px; margin:22px 0 8px; color:var(--dim); text-transform:uppercase; letter-spacing:.7px; font-weight:600; }
+  h2 em { font-style:normal; color:var(--ink); text-transform:none; letter-spacing:0; font-weight:400; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:auto; }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  th, td { padding:6px 9px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; position:sticky; left:0; background:var(--panel); z-index:2; }
+  thead th { color:var(--dim); font-weight:600; font-size:12px; position:sticky; top:0; background:var(--panel); z-index:3; }
+  tbody tr:hover td { background:rgba(75,159,255,.07); }
+  tr.total td { font-weight:700; border-top:2px solid var(--line); }
+  tr.comb td { font-weight:700; background:rgba(75,159,255,.05); }
+  tr.dept td { font-weight:700; background:rgba(75,159,255,.05); }
+  tr.sub td:first-child { padding-left:24px; font-weight:400; color:var(--dim); }
+  tr.rest td:first-child { padding-left:24px; font-style:italic; color:var(--dim); }
+  tr.rest td { color:var(--dim); }
+  .wrap { white-space:normal; }
+  .sla { font-weight:700; }
+  .g { color:var(--good); } .m { color:var(--mid); } .b { color:var(--bad); } .z { color:var(--dim); }
+  .grp { border-left:2px solid var(--line); }
+  .legend { color:var(--dim); font-size:12px; margin-top:8px; }
+  .legend b { font-weight:600; }
+  .hist td { text-align:left; }
+  .bar { display:inline-block; height:8px; border-radius:3px; background:var(--acc); vertical-align:middle; }
+  td.camps { text-align:left; white-space:normal; max-width:360px; }
+  .chip { display:inline-block; border:1px solid var(--line); border-radius:20px; padding:0 7px; margin:1px 4px 1px 0;
+          font-size:12px; background:rgba(75,159,255,.10); }
+  .chip b { color:var(--dim); font-weight:600; }
+  .empty, .err { padding:26px 14px; color:var(--dim); }
+  .err { color:var(--bad); }
+  td.notice { white-space:normal; padding:18px 14px; color:var(--dim); text-align:left; }
+  #boot { padding:30px 16px; color:var(--dim); }
+  footer { color:var(--dim); font-size:12px; padding:18px 16px 0; }
+  a { color:var(--acc); text-decoration:none; }
+  @media (max-width:900px) {
+    .shell { flex-direction:column; }
+    .side { position:static; flex:none; width:100%; flex-direction:row; flex-wrap:wrap; }
+    .side .sh { display:none; }
+    .tab { width:auto; flex:1 1 auto; text-align:center; }
+  }
+  @media (max-width:720px) { th, td { padding:5px 7px; } .kpi b { font-size:19px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>FETCHER <span>inbound SLA · queue + campaign · 07:30AM-8PM</span></h1>
+  <select id="day" title="Pick a day"></select>
+  <button id="reload">&#8635; Refresh</button>
+  <span class="spacer"></span>
+  <span class="stamp" id="stamp">loading…</span>
+</header>
+<div class="tools">
+  <details class="qp" id="qp">
+    <summary>Queues: <b id="qcount">all</b> <span class="z">— tables, totals and the download follow both pickers</span></summary>
+    <div class="qbar">
+      <button id="qall" type="button">All 19</button>
+      <button id="qnone" type="button">None</button>
+      <button id="qill" type="button">Only IL CS Inbound</button>
+      <input type="search" id="qsearch" placeholder="search queue…">
+    </div>
+    <div class="qlist" id="qlist"></div>
+  </details>
+  <details class="qp" id="cp">
+    <summary>Campaigns: <b id="ccount">all</b> <span class="z">— pick any mix of queues and campaigns</span></summary>
+    <div class="qbar">
+      <button id="call" type="button">All</button>
+      <button id="cnone" type="button">None</button>
+      <input type="search" id="csearch" placeholder="search campaign…">
+    </div>
+    <div class="qlist wide" id="clist"></div>
+  </details>
+  <button id="xlsx" type="button">&#11015; Excel (.xlsx)</button>
+  <button id="csv" type="button" class="ghost">&#11015; CSV</button>
+</div>
+<main>
+  <div id="boot">Loading…</div>
+  <div id="app" hidden>
+    <div class="shell">
+    <aside class="side" role="tablist" aria-orientation="vertical">
+      <div class="sh">Views</div>
+      <button class="tab" id="t-daily" role="tab" type="button">Daily matrix</button>
+      <button class="tab" id="t-wtd" role="tab" type="button">WTD matrix</button>
+      <button class="tab" id="t-mtd" role="tab" type="button">MTD matrix</button>
+      <button class="tab" id="t-all" role="tab" type="button">All periods</button>
+      <button class="tab" id="t-breakup" role="tab" type="button">Monthly break-up</button>
+      <button class="tab" id="t-agents" role="tab" type="button">Agent stats</button>
+    </aside>
+    <div class="content">
+    <section id="sec-daily">
+    <div class="kpis" id="kpis"></div>
+
+    <h2>Till now <em id="thru"></em></h2>
+    <div class="card"><table id="live"></table></div>
+
+    <h2>Time blocks <em>(first 07:30-09AM, then every 1 hour till 8PM)</em></h2>
+    <div class="card"><table id="slots"></table></div>
+    <div class="legend"><b class="g">80%+</b> good · <b class="m">50-79%</b> watch · <b class="b">under 50%</b> bad · target 90% · blank = no calls in that box</div>
+
+    <h2>Disposition · FCR vs Non-FCR <em id="dnote"></em></h2>
+    <div class="card"><table id="disp"></table></div>
+    <div class="legend">Total Calls = answered + missed carrying that disposition (missed calls are all disposed <b>Queue Missed</b>, so it
+      equals answered here) · FCR = its calls whose sub-disposition ends with <b>First call resolution</b> · Non-FCR = ends with
+      <b>Non-FCR</b> · FCR % + Non-FCR % = 100% of the marked calls in that disposition.</div>
+    <h2>Missed calls by disposition</h2>
+    <div class="card"><table id="dispmiss"></table></div>
+    </section>
+
+    <section id="sec-wtd">
+    <h2>Week to date (WTD) <em id="wtwin"></em></h2>
+    <div class="kpis" id="wtkpis"></div>
+    <div class="card"><table id="wtlive"></table></div>
+    <div class="legend">Sum of every stored day from Monday to the selected date · SLA = total answered ÷ total calls · follows both pickers above.</div>
+    <h2>WTD disposition · FCR vs Non-FCR <em id="wtdnote"></em></h2>
+    <div class="card"><table id="wtdisp"></table></div>
+    <h2>WTD missed calls by disposition</h2>
+    <div class="card"><table id="wtdispmiss"></table></div>
+    </section>
+
+    <section id="sec-mtd">
+    <h2>Month to date (MTD) <em id="mtwin"></em></h2>
+    <div class="kpis" id="mtkpis"></div>
+    <div class="card"><table id="mtlive"></table></div>
+    <div class="legend">Sum of every stored day from the 1st to the selected date · SLA = total answered ÷ total calls · follows both pickers above.</div>
+    <h2>MTD disposition · FCR vs Non-FCR <em id="mtdnote"></em></h2>
+    <div class="card"><table id="mtdisp"></table></div>
+    <h2>MTD missed calls by disposition</h2>
+    <div class="card"><table id="mtdispmiss"></table></div>
+    </section>
+
+    <section id="sec-breakup">
+    <h2>Monthly break-up <em id="bwin"></em>
+      <select id="bmonth" title="Which month"></select>
+      <button id="copy-b" type="button" title="Copy the whole break-up as rows you can paste into Google Sheets">&#128203; Copy for Sheets</button>
+    </h2>
+    <div class="kpis" id="bkpi"></div>
+    <div class="stamp" id="bsub"></div>
+    <div class="grid2">
+      <div>
+        <h2>Wait duration analysis <em id="bwnote"></em></h2>
+        <div class="card"><table id="bwait"></table></div>
+        <h2>Top 5 categories <em id="bt5note"></em></h2>
+        <div class="card"><table id="btop5"></table></div>
+        <h2>Missed calls by department <em id="bmnote"></em></h2>
+        <div class="card"><table id="bmissed"></table></div>
+      </div>
+      <div>
+        <h2>Department and sub-department <em id="bdnote"></em></h2>
+        <div class="card"><table id="bdept"></table></div>
+      </div>
+    </div>
+    </section>
+
+    <section id="sec-agents">
+    <h2>Agent stats <em id="agnote"></em></h2>
+    <div class="kpis" id="agkpi"></div>
+    <div class="card"><table id="agtbl"></table></div>
+    <div class="legend">Calls = answered calls the agent handled · Talk = sum of Answer Duration · Short = talk under
+      1 minute · AHT = (talk + hold + wrap-up) ÷ handled · follows both pickers above.</div>
+    </section>
+
+    <h2>Day-wise history <em>every day is kept</em></h2>
+    <div class="card"><table id="hist" class="hist"></table></div>
+    </div><!-- /content -->
+    </div><!-- /shell -->
+  </div>
+</main>
+<footer>Source: Acefone call-record export, filtered to the inbound queues. Answered / Missed per queue and campaign.
+  Written from the cloud 5 minutes after every box closes (<b>09:05 to 20:05 IST, hourly</b>) · Firebase project <b id="proj"></b>.
+  <br>Days up to 30 Oct were stored queue-only and in 2-hour boxes (07:30-10, 10-12, ...); from 31 Oct every day has 1-hour boxes and the campaign split.</footer>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// Public web-app config of this dashboard - readable by design, not a secret.
+const CFG = {
+  apiKey: "AIzaSyCaZJiDPDZFrcNGHKlE_gPhjxCTkcCoeyM",
+  authDomain: "il-hourly-sla.firebaseapp.com",
+  projectId: "il-hourly-sla",
+  storageBucket: "il-hourly-sla.firebasestorage.app",
+  messagingSenderId: "266228417978",
+  appId: "1:266228417978:web:f7e81ada0a62bf25200983"
+};
+const SLOT_KEYS = ['0730-09', '09-10', '10-11', '11-12', '12-13', '13-14', '14-15', '15-16', '16-17', '17-18', '18-19', '19-20'];
+const AUTO_MS = 5 * 60 * 1000;
+const SEL_KEY = 'fetcher.queues.v1';
+const SELC_KEY = 'fetcher.campaigns.v1';
+const NO_CAMP = '(no campaign)';   // rows of days stored before the campaign split (up to 30 Oct)
+
+firebase.initializeApp(CFG);
+const db = firebase.firestore();
+
+const el = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const cls = sla => sla === null || sla === undefined ? 'z' : sla >= 80 ? 'g' : sla >= 50 ? 'm' : 'b';
+const slaTxt = sla => (sla === null || sla === undefined) ? '—' : sla + '%';
+const hhmm = s => String(s || '').slice(11, 16);
+const pad = n => String(n).padStart(2, '0');
+
+let DAYS = [];
+let CURRENT = null;         // the day document on screen
+let QUEUES = [];            // queue labels of that day, in stored order
+let CAMPS = [];             // campaign labels of that day (empty for days stored queue-only)
+let SEL = new Set();        // selected queue labels
+let SELC = new Set();       // selected campaign labels
+let userPicked = null;      // set only when the human changes the day dropdown
+
+function istNowDate() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); }
+function istNow() { const d = new Date(Date.now() + 19800000); return { date: d.toISOString().slice(0, 10), h: d.getUTCHours(), m: d.getUTCMinutes() }; }
+function dayLabel(d) {
+  const t = new Date(d + 'T00:00:00+05:30');
+  const ist = new Date(t.getTime() + 19800000);
+  const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][ist.getUTCDay()];
+  return wd + ' ' + d + (d === istNowDate() ? ' · today' : '');
+}
+// The cloud job writes 5 minutes after each box closes: 07:30-09 -> 09:05, ... 19-20 -> 20:05.
+function nextWrite() {
+  const min = istNow().h * 60 + istNow().m;
+  for (let t = 545; t <= 1205; t += 60) if (min < t) return 'today at ' + pad(Math.floor(t / 60)) + ':' + pad(t % 60) + ' IST';
+  return 'tomorrow at 09:05 IST';
+}
+
+// ---------- selection helpers ----------
+// A row is one queue x campaign pair. Days stored before 2026-10-31 have no campaign on their rows,
+// so they all read as NO_CAMP and the campaign picker is ignored for them.
+const campOf = r => r.campaign || NO_CAMP;
+const pairId = r => r.queue + '|' + campOf(r);
+const pairLabel = r => r.queue + ' · ' + campOf(r);
+function hasCampSplit(doc) { return !!doc && ((doc.live && doc.live.rows) || []).some(r => r.campaign); }
+function selRows(rows) {
+  const hc = hasCampSplit(CURRENT);
+  return (rows || []).filter(r => SEL.has(r.queue) && (!hc || SELC.has(campOf(r))));
+}
+// Every queue x campaign pair that had traffic this day, in queue order then campaign name.
+function pairsOf(doc) {
+  const seen = new Map();
+  const add = rows => { for (const r of (rows || [])) if (!seen.has(pairId(r))) seen.set(pairId(r), r); };
+  add(doc.live && doc.live.rows);
+  for (const k of slotKeysOf(doc)) add((doc.slots[k] || {}).rows);
+  const qi = new Map(((doc.queues && doc.queues.length ? doc.queues : QUEUES)).map((q, i) => [q, i]));
+  return [...seen.values()].sort((a, b) => ((qi.get(a.queue) ?? 99) - (qi.get(b.queue) ?? 99)) || campOf(a).localeCompare(campOf(b)));
+}
+function allSelected() { return SEL.size === QUEUES.length && (!hasCampSplit(CURRENT) || SELC.size === CAMPS.length); }
+// Queue-only days show just the queue name; days with the campaign split show "queue · campaign".
+const rowLabel = r => (hasCampSplit(CURRENT) ? pairLabel(r) : r.queue);
+const nameCol = () => (hasCampSplit(CURRENT) ? 'Queue · Campaign' : 'Queue');
+// SLA is always Total Answered / Total Calls - for a single row and for any combined or total row.
+const rowSla = r => (r.grand > 0 ? Math.round((100 * r.answered) / r.grand) : null);
+function combine(rows) {
+  const t = (rows || []).reduce((a, g) => ({ answered: a.answered + g.answered, missed: a.missed + g.missed, grand: a.grand + g.grand }), { answered: 0, missed: 0, grand: 0 });
+  return { queue: 'Combined', ...t, sla: rowSla(t) };
+}
+function slotKeysOf(doc) {
+  const s = doc.slots || {};
+  const start = k => { const f = ((s[k] || {}).window || {}).from || ''; return Number(f.slice(11, 13)) * 60 + Number(f.slice(14, 16) || 0); };
+  const mine = SLOT_KEYS.filter(k => s[k]);
+  const extra = Object.keys(s).filter(k => !SLOT_KEYS.includes(k)).sort((a, b) => start(a) - start(b));
+  return mine.concat(extra);
+}
+// ---------- rendering ----------
+function pickerCounts(doc) {
+  const q = new Map(), c = new Map();
+  for (const r of ((doc && doc.live && doc.live.rows) || [])) {
+    q.set(r.queue, (q.get(r.queue) || 0) + (r.grand || 0));
+    const k = campOf(r); c.set(k, (c.get(k) || 0) + (r.grand || 0));
+  }
+  return { q, c };
+}
+function renderPickers() {
+  const cnt = pickerCounts(CURRENT);
+  el('qlist').innerHTML = QUEUES.map(x =>
+    '<label><input type="checkbox" data-q="' + esc(x) + '"' + (SEL.has(x) ? ' checked' : '') + '><span>' + esc(x) +
+    '</span><span class="n">' + (cnt.q.get(x) ?? 0) + '</span></label>').join('');
+  el('qcount').textContent = SEL.size + ' of ' + QUEUES.length + ' selected';
+  el('qp').style.display = QUEUES.length ? '' : 'none';
+  if (!CAMPS.length) {
+    el('clist').innerHTML = '<div class="z" style="padding:10px 12px;white-space:normal">This day was stored queue-only ' +
+      '(before 31 Oct 2026), so it has no campaign split — the campaign choice does not apply to it. Days from 31 Oct onwards have both.</div>';
+    el('ccount').textContent = 'not stored for this day';
+    el('cp').style.display = '';
+    return;
+  }
+  el('clist').innerHTML = CAMPS.map(x =>
+    '<label><input type="checkbox" data-c="' + esc(x) + '"' + (SELC.has(x) ? ' checked' : '') + '><span>' + esc(x) +
+    '</span><span class="n">' + (cnt.c.get(x) ?? 0) + '</span></label>').join('');
+  el('ccount').textContent = SELC.size + ' of ' + CAMPS.length + ' selected';
+  el('cp').style.display = '';
+}
+function paintFilter(listId, searchId) {
+  const t = (el(searchId).value || '').toLowerCase();
+  for (const lab of el(listId).children) {
+    if (lab.tagName === 'LABEL') lab.style.display = ~lab.textContent.toLowerCase().indexOf(t) ? '' : 'none';
+  }
+}
+
+function renderKpis(doc) {
+  const t = combine(selRows(doc.live && doc.live.rows));
+  const all = (doc.live && doc.live.total) || {};
+  const rows = selRows(doc.live && doc.live.rows).filter(r => r.grand >= 20);
+  const best = rows.slice().sort((a, b) => b.sla - a.sla)[0];
+  const worst = rows.slice().sort((a, b) => a.sla - b.sla)[0];
+  const need = Math.max(0, Math.ceil(0.9 * (t.answered + t.missed)) - t.answered);
+  const scope = allSelected() ? 'all queues' + (hasCampSplit(doc) ? ' + campaigns' : '')
+    : SEL.size + ' queue(s)' + (hasCampSplit(doc) ? ' · ' + SELC.size + ' campaign(s)' : '');
+  const box = (i, v, c, s) => '<div class="kpi"><i>' + i + '</i><b class="' + (c || '') + '">' + v + '</b>' + (s ? '<i style="text-transform:none;letter-spacing:0">' + s + '</i>' : '') + '</div>';
+  el('kpis').innerHTML =
+    box('Till now SLA', slaTxt(t.sla), cls(t.sla), scope) +
+    box('Answered', t.answered) + box('Missed', t.missed) + box('Total calls', t.grand) +
+    box('To reach 90%', need === 0 ? 'done' : need + ' more', need === 0 ? 'g' : 'm', 'answers needed today') +
+    (best ? box('Best (20+ calls)', esc(pairLabel(best)) + ' · ' + best.sla + '%', cls(best.sla)) : '') +
+    (worst ? box('Worst (20+ calls)', esc(pairLabel(worst)) + ' · ' + worst.sla + '%', cls(worst.sla)) : '');
+}
+
+function renderLive(doc) {  const w = (doc.live && doc.live.window) || {};
+  el('thru').textContent = doc.live ? '(' + (hhmm(w.from) || '07:30') + ' → ' + (hhmm(w.to) || 'now') + ' IST)' : '';
+  const rows = selRows(doc.live && doc.live.rows);
+  let h = '<thead><tr><th>' + nameCol() + '</th><th>Answered</th><th>Missed</th><th>Grand Total</th><th>SLA %</th></tr></thead><tbody>';
+  if (!rows.length) h += '<tr><td class="notice">Nothing selected — tick at least one queue (and one campaign) above.</td></tr>';
+  for (const r of rows) {
+    h += '<tr><td>' + esc(rowLabel(r)) + '</td><td>' + r.answered + '</td><td>' + r.missed + '</td><td>' + r.grand +
+         '</td><td class="sla ' + cls(r.sla) + '">' + slaTxt(r.sla) + '</td></tr>';
+  }
+  if (rows.length > 1) {
+    const c = combine(rows); c.queue = 'Combined (' + rows.length + ')';
+    h += '<tr class="comb"><td>' + c.queue + '</td><td>' + c.answered + '</td><td>' + c.missed + '</td><td>' + c.grand +
+         '</td><td class="sla ' + cls(c.sla) + '">' + slaTxt(c.sla) + '</td></tr>';
+  }
+  const t = (doc.live && doc.live.total) || {};
+  if (allSelected()) h = h.replace(/<tr class="comb">[\s\S]*?<\/tr>/, '<tr class="total"><td>Grand Total</td><td>' + (t.answered ?? '') +
+      '</td><td>' + (t.missed ?? '') + '</td><td>' + (t.grand ?? '') + '</td><td class="sla ' + cls(t.sla) + '">' + slaTxt(t.sla) + '</td></tr>');
+  el('live').innerHTML = h + '</tbody>';
+}
+
+function renderSlots(doc) {
+  const s = doc.slots || {};
+  const keys = slotKeysOf(doc);
+  const hc = hasCampSplit(doc);
+  const pairs = pairsOf(doc).filter(p => SEL.has(p.queue) && (!hc || SELC.has(campOf(p))));
+  const inBox = (k, p) => (s[k].rows || []).find(x => pairId(x) === pairId(p)) || { answered: 0, missed: 0, grand: 0, sla: null };
+  let head = '<thead><tr><th rowspan="2">' + nameCol() + '</th>';
+  for (const k of keys) head += '<th colspan="4" class="grp">' + esc(s[k].label) + '</th>';
+  head += '</tr><tr>';
+  for (const k of keys) head += '<th class="grp">Ans</th><th>Mis</th><th>Total</th><th>SLA %</th>';
+  head += '</tr></thead>';
+  let body = '<tbody>';
+  if (!pairs.length) body += '<tr><td class="notice">Nothing selected — tick at least one queue (and one campaign) above.</td></tr>';
+  for (const p of pairs) {
+    body += '<tr><td>' + esc(rowLabel(p)) + '</td>';
+    for (const k of keys) {
+      const r = inBox(k, p);
+      body += '<td class="grp">' + r.answered + '</td><td>' + r.missed + '</td><td>' + r.grand +
+              '</td><td class="sla ' + cls(r.sla) + '">' + slaTxt(r.sla) + '</td>';
+    }
+    body += '</tr>';
+  }
+  if (pairs.length > 1) {
+    body += '<tr class="comb"><td>Combined (' + pairs.length + ')</td>';
+    for (const k of keys) {
+      const c = combine(selRows(s[k].rows));
+      body += '<td class="grp">' + c.answered + '</td><td>' + c.missed + '</td><td>' + c.grand +
+              '</td><td class="sla ' + cls(c.sla) + '">' + slaTxt(c.sla) + '</td>';
+    }
+    body += '</tr>';
+  }
+  el('slots').innerHTML = head + body + '</tr></tbody>';
+}
+
+function renderHist() {
+  let h = '<thead><tr><th>Day</th><th>Answered</th><th>Missed</th><th>Total</th><th>SLA</th><th>Day shape</th></tr></thead><tbody>';
+  for (const d of DAYS) {
+    const t = (d.live && d.live.total) || {};
+    h += '<tr><td>' + dayLabel(d.date) + '</td><td>' + (t.answered ?? '—') + '</td><td>' + (t.missed ?? '—') + '</td><td>' +
+         (t.grand ?? '—') + '</td><td class="sla ' + cls(t.sla) + '">' + slaTxt(t.sla) + '</td><td>' +
+         (t.sla == null ? '' : '<span class="bar" style="width:' + Math.max(2, t.sla) + 'px"></span>') + '</td></tr>';
+  }
+  el('hist').innerHTML = h + '</tbody>';
+}
+
+function renderWaiting(date) {
+  const box = (i, v, c) => '<div class="kpi"><i>' + i + '</i><b class="' + (c || '') + '">' + v + '</b></div>';
+  const last = DAYS[0] ? DAYS[0].date : null;
+  el('kpis').innerHTML = box('Day', date === istNowDate() ? 'Today' : date) + box('Status', 'waiting', 'z') + (last ? box('Last written', last) : '');
+  el('thru').textContent = '(' + date + ')';
+  el('live').innerHTML = '<tbody><tr><td class="notice">' + esc(date) + ' has no calls written yet. The first box is 07:30AM-09AM and lands ' +
+    nextWrite() + '. This page refreshes itself every 5 minutes, so just keep it open.</td></tr></tbody>';
+  el('slots').innerHTML = '';
+  el('agkpi').innerHTML = ''; el('agnote').textContent = '';
+  el('agtbl').innerHTML = '<tbody><tr><td class="notice">No day written yet, so no agent stats.</td></tr></tbody>';
+  renderHist();
+  renderPeriods();
+}
+
+function renderAll() {
+  if (!CURRENT) return;
+  renderKpis(CURRENT); renderLive(CURRENT); renderSlots(CURRENT); renderHist(); renderPeriods(); renderAgents(CURRENT);
+  fillMonths(BMONTH); renderBreakup(BMONTH || monthOf(CURRENT.date));
+}
+
+// ---------- period reports (WTD / MTD) and disposition ----------
+// Full day documents are fetched lazily and cached; the light 60-day list tells us when one is stale.
+const PD = new Map();
+let PD_BUSY = false;
+const stampOf = x => { const u = x && x.updatedAt; return !u ? 0 : (u.toMillis ? u.toMillis() : (typeof u === 'object' ? (u.seconds || 0) : u)); };
+function periodDates(scope, pick) {
+  const d = new Date(pick + 'T00:00:00Z');
+  if (scope === 'wtd') d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  else d.setUTCDate(1);
+  const end = new Date(pick + 'T00:00:00Z').getTime();
+  const out = [];
+  for (let t = d.getTime(); t <= end; t += 86400000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+// A period day keeps its own campaign split. The picker is built from the picked day, so a campaign
+// that only ran earlier in the period (e.g. RBI) was never offered and cannot have been deselected:
+// it always passes. Only an offered campaign the user unticked is excluded. A queue-only "today"
+// (CAMPS empty) never zeroes-out the split days of the period.
+const periodCampOk = (doc, c) => !hasCampSplit(doc) || !CAMPS.length || !CAMPS.includes(c) || SELC.has(c);
+const selRowsOf = (doc, rows) => (rows || []).filter(r => SEL.has(r.queue) && periodCampOk(doc, campOf(r)));
+async function ensurePeriodDocs(pick) {
+  const dates = [...new Set(periodDates('wtd', pick).concat(periodDates('mtd', pick)))];
+  const want = dates.filter(d => {
+    if (!PD.has(d)) return true;
+    const c = PD.get(d), l = DAYS.find(x => x.date === d);
+    if (!c) return !!l;
+    return !!l && stampOf(c) !== stampOf(l);
+  });
+  if (!want.length) return;
+  PD_BUSY = true;
+  try { const got = await Promise.all(want.map(d => loadDay(d).catch(() => null))); got.forEach((doc, i) => PD.set(want[i], doc)); }
+  finally { PD_BUSY = false; }
+}
+const pct2 = (a, b) => b > 0 ? (100 * a / b).toFixed(2) + '%' : '—';
+const cls2 = (a, b) => b > 0 ? cls(100 * a / b) : 'z';
+function periodRows(docs) {
+  const seen = new Map();
+  for (const doc of docs) for (const r of selRowsOf(doc, doc.live && doc.live.rows)) {
+    const id = pairId(r);
+    let e = seen.get(id);
+    if (!e) { e = { queue: r.queue, campaign: campOf(r), answered: 0, missed: 0, grand: 0 }; seen.set(id, e); }
+    e.answered += r.answered || 0; e.missed += r.missed || 0; e.grand += r.grand || 0;
+  }
+  const qi = new Map(QUEUES.map((q, i) => [q, i]));
+  return [...seen.values()].sort((a, b) => ((qi.get(a.queue) ?? 99) - (qi.get(b.queue) ?? 99)) || campOf(a).localeCompare(campOf(b)));
+}
+const sumRows = rows => rows.reduce((a, r) => ({ answered: a.answered + r.answered, missed: a.missed + r.missed, grand: a.grand + r.grand }), { answered: 0, missed: 0, grand: 0 });
+function renderPeriodKpis(docs, nDates, id) {
+  const t = sumRows(periodRows(docs));
+  const box = (i, v, c, s) => '<div class="kpi"><i>' + i + '</i><b class="' + (c || '') + '">' + v + '</b>' + (s ? '<i style="text-transform:none;letter-spacing:0">' + s + '</i>' : '') + '</div>';
+  el(id).innerHTML =
+    box('SLA', pct2(t.answered, t.grand), cls2(t.answered, t.grand), t.answered + ' answered ÷ ' + t.grand + ' calls') +
+    box('Answered', t.answered) + box('Missed', t.missed) + box('Total calls', t.grand) +
+    box('Days with data', docs.length + ' of ' + nDates, docs.length ? '' : 'z', PD_BUSY ? 'loading…' : 'in this period');
+}
+function renderPeriodTable(docs, id) {
+  const hc = docs.some(hasCampSplit);
+  const rows = periodRows(docs);
+  let h = '<thead><tr><th>' + (hc ? 'Queue · Campaign' : 'Queue') + '</th><th>Answered</th><th>Missed</th><th>Grand Total</th><th>SLA %</th></tr></thead><tbody>';
+  if (!docs.length) h += '<tr><td colspan="5" class="notice">' + (PD_BUSY ? 'Loading the days of this period…' : 'No calls written for this period yet.') + '</td></tr>';
+  else if (!rows.length) h += '<tr><td colspan="5" class="notice">Nothing selected — tick at least one queue (and one campaign) above.</td></tr>';
+  for (const r of rows)
+    h += '<tr><td class="wrap">' + esc(hc ? pairLabel(r) : r.queue) + '</td><td>' + r.answered + '</td><td>' + r.missed + '</td><td>' + r.grand +
+         '</td><td class="sla ' + cls2(r.answered, r.grand) + '">' + pct2(r.answered, r.grand) + '</td></tr>';
+  if (rows.length > 1) {
+    const c = sumRows(rows);
+    h += '<tr class="comb"><td>Combined (' + rows.length + ')</td><td>' + c.answered + '</td><td>' + c.missed + '</td><td>' + c.grand +
+         '</td><td class="sla ' + cls2(c.answered, c.grand) + '">' + pct2(c.answered, c.grand) + '</td></tr>';
+  }
+  el(id).innerHTML = h + '</tbody>';
+}
+// Disposition counts live per queue x campaign in each day doc; total any mix the pickers select.
+// The console has no FCR column; the flag rides at the end of the sub-disposition text,
+// typed with mixed case ("Non-Fcr", "FIrst call resolution").
+function fcrOf(s) {
+  const t = String(s).split(',').pop().trim().toLowerCase().replace(/\s+/g, ' ');
+  if (/^first call resolution$/.test(t)) return 'f';
+  if (/^(non-?fcr|non fcr|nfc)$/.test(t)) return 'n';
+  return /first call resolution/.test(t) ? 'f' : (/non-?fcr/.test(t) ? 'n' : '');
+}
+function dispAgg(docs) {
+  const dm = new Map(), sm = new Map();
+  let withDisp = 0, dispA = 0, dispM = 0;
+  const keep = (doc, key) => {
+    const i = key.indexOf('|'), q = i < 0 ? key : key.slice(0, i), c = i < 0 ? NO_CAMP : key.slice(i + 1);
+    return SEL.has(q) && periodCampOk(doc, c);
+  };
+  for (const doc of docs) {
+    const disp = doc.disp || {};
+    if (!Object.keys(disp).length) continue;
+    withDisp++;
+    for (const key of Object.keys(disp)) {
+      if (!keep(doc, key)) continue;
+      for (const [n, a, m] of disp[key]) {
+        let e = dm.get(n); if (!e) { e = { a: 0, m: 0 }; dm.set(n, e); }
+        e.a += a || 0; e.m += m || 0; dispA += a || 0; dispM += m || 0;
+      }
+    }
+    const sub = doc.sub || {};
+    for (const key of Object.keys(sub)) {
+      if (!keep(doc, key)) continue;
+      for (const [d, s, a, m] of sub[key]) {
+        const sk = d + '||' + s; let e = sm.get(sk); if (!e) { e = { d, s, f: fcrOf(s), a: 0, m: 0 }; sm.set(sk, e); }
+        e.a += a || 0; e.m += m || 0;
+      }
+    }
+  }
+  const all = [...dm.entries()].map(([n, e]) => {
+    const mine = [...sm.values()].filter(x => x.d === n);
+    const kids = mine.map(x => ({ s: x.s, c: x.a })).sort((x, y) => y.c - x.c || (x.s < y.s ? -1 : 1));
+    const kidSum = kids.reduce((t, k) => t + k.c, 0);
+    const fcr = mine.filter(x => x.f === 'f').reduce((t, x) => t + x.a, 0);
+    const non = mine.filter(x => x.f === 'n').reduce((t, x) => t + x.a, 0);
+    return { n, a: e.a, m: e.m, kids, rest: Math.max(0, e.a - kidSum), fcr, non, un: Math.max(0, e.a - fcr - non) };
+  }).sort((x, y) => y.a - x.a || y.m - x.m || (x.n < y.n ? -1 : 1));
+  return { withDisp, nDocs: docs.length, dispA, dispM, depts: all.filter(d => d.a > 0), missed: all.filter(d => d.m > 0).sort((x, y) => y.m - x.m) };
+}
+function renderDisp(docs, dispId, missId, noteId) {
+  const b = dispAgg(docs);
+  const noData = PD_BUSY ? 'Loading…' : (b.withDisp ? 'No disposition data for the current selection.' : 'No disposition data yet for these days — it fills when each day is written by the updated sync.');
+  let h = '<thead><tr><th>Disposition</th><th>Total Calls</th><th>FCR</th><th>Non-FCR</th><th>FCR %</th><th>Non-FCR %</th></tr></thead><tbody>';
+  if (!b.depts.length) h += '<tr><td colspan="6" class="notice">' + noData + '</td></tr>';
+  let TC = 0, TF = 0, TN = 0, TU = 0;
+  for (const d of b.depts) {
+    const base = d.fcr + d.non, tot = d.a + d.m; TC += tot; TF += d.fcr; TN += d.non; TU += d.un;
+    h += '<tr class="dept"><td class="wrap">' + esc(d.n) + '</td><td>' + tot + '</td><td>' + d.fcr + '</td><td>' + d.non + '</td><td>' +
+         pct2(d.fcr, base) + '</td><td>' + pct2(d.non, base) + '</td></tr>';
+  }
+  if (b.depts.length > 1) {
+    const t = TF + TN;
+    h += '<tr class="total"><td>Combined (' + b.depts.length + ')</td><td>' + TC + '</td><td>' + TF + '</td><td>' + TN + '</td><td>' +
+         pct2(TF, t) + '</td><td>' + pct2(TN, t) + '</td></tr>';
+  }
+  el(dispId).innerHTML = h + '</tbody>';
+  el(noteId).textContent = docs.length
+    ? '(' + b.withDisp + ' of ' + b.nDocs + ' day(s) have disposition data · % base = FCR + Non-FCR' +
+      (TU ? ' · ' + TU + ' answered call(s) carry no FCR marker and are excluded' : '') + ')'
+    : (PD_BUSY ? '(loading the days of this period…)' : '(no days written for this period yet)');
+  let m = '<thead><tr><th>Disposition</th><th>Missed</th><th>% of missed</th></tr></thead><tbody>';
+  if (!b.missed.length) m += '<tr><td colspan="3" class="notice">' + (b.withDisp || PD_BUSY ? noData : 'No disposition data yet for these days.') + '</td></tr>';
+  for (const d of b.missed) m += '<tr><td class="wrap">' + esc(d.n) + '</td><td>' + d.m + '</td><td>' + pct2(d.m, b.dispM) + '</td></tr>';
+  el(missId).innerHTML = m + '</tbody>';
+}
+function renderPeriods() {
+  const pick = (CURRENT && CURRENT.date) || el('day').value || istNowDate();
+  for (const [scope, pre, label] of [['wtd', 'wt', 'Monday to selected date'], ['mtd', 'mt', 'month start to selected date']]) {
+    const dates = periodDates(scope, pick);
+    const docs = dates.map(d => PD.get(d)).filter(Boolean);
+    el(pre + 'win').textContent = '(' + dates[0] + ' → ' + pick + ' · ' + label + ')';
+    renderPeriodKpis(docs, dates.length, pre + 'kpis');
+    renderPeriodTable(docs, pre + 'live');
+    renderDisp(docs, pre + 'disp', pre + 'dispmiss', pre + 'dnote');
+  }
+  renderDisp(CURRENT ? [CURRENT] : [], 'disp', 'dispmiss', 'dnote');
+}
+
+// ---------- view tabs (left sidebar) ----------
+let VIEW = 'daily';
+function applyView() {
+  const on = v => VIEW === v || (VIEW === 'all' && (v === 'daily' || v === 'wtd' || v === 'mtd'));
+  el('sec-daily').style.display = on('daily') ? '' : 'none';
+  el('sec-wtd').style.display = on('wtd') ? '' : 'none';
+  el('sec-mtd').style.display = on('mtd') ? '' : 'none';
+  el('sec-breakup').style.display = VIEW === 'breakup' ? '' : 'none';
+  el('sec-agents').style.display = VIEW === 'agents' ? '' : 'none';
+  for (const [id, v] of [['t-daily', 'daily'], ['t-wtd', 'wtd'], ['t-mtd', 'mtd'], ['t-all', 'all'], ['t-breakup', 'breakup'], ['t-agents', 'agents']])
+    el(id).setAttribute('aria-selected', VIEW === v ? 'true' : 'false');
+  try { localStorage.setItem('fetcher.view.v1', VIEW); } catch (e) {}
+}
+el('t-daily').onclick = () => { VIEW = 'daily'; applyView(); };
+el('t-wtd').onclick = () => { VIEW = 'wtd'; applyView(); };
+el('t-mtd').onclick = () => { VIEW = 'mtd'; applyView(); };
+el('t-all').onclick = () => { VIEW = 'all'; applyView(); };
+el('t-breakup').onclick = () => { VIEW = 'breakup'; applyView(); renderBreakup(BMONTH); };
+el('t-agents').onclick = () => { VIEW = 'agents'; applyView(); };
+try { VIEW = localStorage.getItem('fetcher.view.v1') || 'daily'; } catch (e) {}
+applyView();
+
+// ---------- monthly break-up (same layout as the Call Fetcher page) ----------
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthOf = d => String(d).slice(0, 7);
+function monthName(m) { return (MONTH_NAMES[Number(String(m).slice(5, 7)) - 1] || '?') + ' ' + String(m).slice(0, 4); }
+const monthsList = () => [...new Set(DAYS.map(x => monthOf(x.date)))].sort((a, b) => b.localeCompare(a));
+let BMONTH = null, BDATA = null;
+const MD = new Map();   // month -> full day docs, so picker changes don't re-query Firestore
+async function monthDocs(month) {
+  if (MD.has(month)) return MD.get(month);
+  const snap = await db.collection('days').where('date', '>=', month + '-01').where('date', '<=', month + '-31').get();
+  const docs = snap.docs.map(s => s.data()).filter(d => d && d.date).sort((a, b) => (a.date < b.date ? -1 : 1));
+  docs.forEach(d => PD.set(d.date, d));
+  MD.set(month, docs);
+  return docs;
+}
+function fillMonths(cur) {
+  const ms = monthsList();
+  if (!ms.length) { el('bmonth').innerHTML = ''; return; }
+  if (!cur || ms.indexOf(cur) < 0) cur = ms[0];
+  BMONTH = cur;
+  el('bmonth').innerHTML = ms.map(m => '<option value="' + m + '">' + monthName(m) + '</option>').join('');
+  el('bmonth').value = cur;
+}
+const WAIT_ROWS = [['Within 2 minutes', 0], ['2 to 3 minutes', 1], ['Beyond 3 minutes', 2], ['Wait not readable', 3]];
+const dp1 = (a, b) => b > 0 ? (100 * a / b).toFixed(1) + '%' : '—';
+function breakupAgg(docs) {
+  const d = dispAgg(docs);
+  const t = sumRows(periodRows(docs));
+  const wait = [0, 0, 0, 0]; let withWait = 0;
+  for (const doc of docs) {
+    const w = doc.wait || {}; let any = false;
+    for (const key of Object.keys(w)) {
+      const i = key.indexOf('|'), q = i < 0 ? key : key.slice(0, i), c = i < 0 ? NO_CAMP : key.slice(i + 1);
+      if (!(SEL.has(q) && periodCampOk(doc, c))) continue;
+      const v = w[key]; for (let k = 0; k < 4; k++) wait[k] += v[k] || 0;
+      any = true;
+    }
+    if (any) withWait++;
+  }
+  const subCategorized = d.depts.reduce((s, x) => s + x.kids.reduce((a, k) => a + k.c, 0), 0);
+  return Object.assign(d, { total: t.grand, answered: t.answered, missedN: t.missed, wait, withWait,
+    waitTotal: wait[0] + wait[1] + wait[2] + wait[3], subCategorized, days: docs.length });
+}
+const bk = (i, v, c, s) => '<div class="kpi"><i>' + i + '</i><b class="' + (c || '') + '">' + v + '</b>' + (s ? '<i style="text-transform:none;letter-spacing:0">' + s + '</i>' : '') + '</div>';
+const bar = (n, max) => '<span class="share" style="width:' + Math.max(3, Math.round(120 * n / (max || 1))) + 'px"></span>';
+async function renderBreakup(month) {
+  if (!month) return;
+  const docs = await monthDocs(month);
+  const b = breakupAgg(docs); BDATA = b;
+  el('bwin').textContent = '(' + monthName(month) + ' · 07:30AM-8PM · ' + docs.length + ' day(s) of data)';
+  if (!docs.length) {
+    BDATA = null;
+    el('bkpi').innerHTML = bk('Month', monthName(month), 'z') + bk('Status', 'no data', 'z');
+    el('bsub').textContent = 'Nothing written for ' + monthName(month) + ' yet.';
+    for (const id of ['bwait', 'btop5', 'bmissed', 'bdept']) el(id).innerHTML = '';
+    for (const id of ['bwnote', 'bt5note', 'bmnote', 'bdnote']) el(id).textContent = '';
+    el('copy-b').disabled = true;
+    return;
+  }
+  el('copy-b').disabled = false;
+  el('bkpi').innerHTML = [
+    bk('Total Calls', b.total, '', b.days + ' day(s)'),
+    bk('Answered', b.answered),
+    bk('Missed', b.missedN, 'b'),
+    bk('Answer Rate', pct2(b.answered, b.total), cls2(b.answered, b.total), 'answered ÷ total'),
+    bk('Missed Call %', pct2(b.missedN, b.total), 'b', 'missed ÷ total')
+  ].join('');
+  const gaps = [];
+  if (b.days !== b.withDisp) gaps.push((b.days - b.withDisp) + ' day(s) predate disposition, department counts cover ' + b.withDisp + ' day(s)');
+  if (b.days !== b.withWait) gaps.push('the wait split covers ' + b.withWait + ' day(s)');
+  el('bsub').textContent = 'Categorised at department level: ' + b.dispA + ' answered call(s); of those ' + b.subCategorized +
+    ' also carry a sub-department - that is the "% of categorised" denominator.' + (gaps.length ? ' NOTE ' + gaps.join(' · ') + '.' : '');
+
+  el('bwnote').textContent = '(' + monthName(month) + ' · out of ' + b.waitTotal + ' answered call(s) on ' + b.withWait + ' day(s))';
+  let h = '<thead><tr><th>Wait before pickup</th><th>Calls</th><th>% of answered</th><th></th></tr></thead><tbody>';
+  const wMax = Math.max(1, ...b.wait);
+  if (!b.withWait) h += '<tr><td colspan="4" class="notice">No wait data yet for this month - it fills when each day is written by the updated sync.</td></tr>';
+  for (const [label, k] of WAIT_ROWS) {
+    if (!b.withWait) break;
+    if (!b.wait[k] && k === 3) continue;
+    h += '<tr><td class="wrap">' + label + '</td><td>' + b.wait[k] + '</td><td>' + dp1(b.wait[k], b.waitTotal) + '</td><td>' + bar(b.wait[k], wMax) + '</td></tr>';
+  }
+  if (b.withWait) h += '<tr class="total"><td>Total answered</td><td>' + b.waitTotal + '</td><td>' + dp1(b.waitTotal, b.waitTotal) + '</td><td></td></tr>';
+  el('bwait').innerHTML = h + '</tbody>';
+
+  el('bt5note').textContent = '(of ' + b.dispA + ' answered call(s) on ' + b.withDisp + ' day(s))';
+  const top = b.depts.slice(0, 5);
+  h = '<thead><tr><th>#</th><th>Category</th><th>Calls</th><th>% of answered</th><th></th></tr></thead><tbody>';
+  if (!top.length) h += '<tr><td colspan="5" class="notice">No disposition data for ' + monthName(month) + ' yet.</td></tr>';
+  top.forEach((d, i) => { h += '<tr><td>' + (i + 1) + '</td><td class="wrap">' + esc(d.n) + '</td><td>' + d.a + '</td><td>' + pct2(d.a, b.dispA) + '</td><td>' + bar(d.a, top[0].a) + '</td></tr>'; });
+  el('btop5').innerHTML = h + '</tbody>';
+
+  el('bmnote').textContent = '(' + b.dispM + ' missed on ' + b.withDisp + ' day(s))';
+  h = '<thead><tr><th>Department</th><th>Missed</th><th>% of missed</th></tr></thead><tbody>';
+  if (!b.missed.length) h += '<tr><td class="notice">No missed call carries a department label this month.</td></tr>';
+  for (const d of b.missed) h += '<tr><td class="wrap">' + esc(d.n) + '</td><td>' + d.m + '</td><td>' + dp1(d.m, b.dispM) + '</td></tr>';
+  if (b.missed.length) {
+    const lab = b.missed.reduce((s, d) => s + d.m, 0);
+    if (b.dispM - lab > 0) h += '<tr class="rest"><td>no department on the record</td><td>' + (b.dispM - lab) + '</td><td>' + dp1(b.dispM - lab, b.dispM) + '</td></tr>';
+    h += '<tr class="total"><td>Total missed</td><td>' + b.dispM + '</td><td>100.0%</td></tr>';
+  }
+  el('bmissed').innerHTML = h + '</tbody>';
+
+  el('bdnote').textContent = '(answered only · ' + b.dispA + ' categorised · ' + b.subCategorized + ' with a sub-department)';
+  h = '<thead><tr><th>Department / Sub-department</th><th>Calls</th><th>% of answered</th><th>% of categorised</th><th>share of its department</th></tr></thead><tbody>';
+  if (!b.depts.length) h += '<tr><td colspan="5" class="notice">No disposition data for ' + monthName(month) + ' yet - it fills when the day is re-written.</td></tr>';
+  for (const d of b.depts) {
+    h += '<tr class="dept"><td class="wrap">' + esc(d.n) + '</td><td>' + d.a + '</td><td>' + pct2(d.a, b.dispA) + '</td><td>' + pct2(d.a, b.subCategorized) + '</td><td class="z">—</td></tr>';
+    for (const k of d.kids)
+      h += '<tr class="sub"><td class="wrap">' + esc(k.s) + '</td><td>' + k.c + '</td><td>' + pct2(k.c, b.dispA) + '</td><td>' + pct2(k.c, b.subCategorized) + '</td><td>' + pct2(k.c, d.a) + '</td></tr>';
+    if (d.rest > 0)
+      h += '<tr class="rest"><td class="wrap">no sub-department noted</td><td>' + d.rest + '</td><td>' + pct2(d.rest, b.dispA) + '</td><td class="z">—</td><td>' + pct2(d.rest, d.a) + '</td></tr>';
+  }
+  el('bdept').innerHTML = h + '</tbody>';
+}
+el('bmonth').onchange = e => { BMONTH = e.target.value; renderBreakup(BMONTH); };
+el('copy-b').onclick = () => {
+  if (!BDATA) return;
+  const b = BDATA, L = [];
+  const r = (...c) => L.push(c.join('\t'));
+  r('MONTHLY BREAK-UP', monthName(BMONTH), '07:30AM-8PM IST', b.days + ' day(s)');
+  r('Total Calls', b.total); r('Answered', b.answered); r('Missed', b.missedN);
+  r('Answer Rate', pct2(b.answered, b.total)); r('Missed Call %', pct2(b.missedN, b.total));
+  r(''); r('WAIT DURATION ANALYSIS', 'Calls', '% of answered');
+  for (const [label, k] of WAIT_ROWS) r(label, b.wait[k], dp1(b.wait[k], b.waitTotal));
+  r('Total answered', b.waitTotal, '100.0%');
+  r(''); r('TOP 5 CATEGORIES', 'Calls', '% of answered');
+  b.depts.slice(0, 5).forEach((d, i) => r(i + 1, d.n, d.a, pct2(d.a, b.dispA)));
+  r(''); r('DEPARTMENT / SUB-DEPARTMENT', 'Calls', '% of answered', '% of categorised', 'share of its department');
+  for (const d of b.depts) {
+    r(d.n, d.a, pct2(d.a, b.dispA), pct2(d.a, b.subCategorized), '');
+    for (const k of d.kids) r('  ' + k.s, k.c, pct2(k.c, b.dispA), pct2(k.c, b.subCategorized), pct2(k.c, d.a));
+    if (d.rest > 0) r('  no sub-department noted', d.rest, pct2(d.rest, b.dispA), '', pct2(d.rest, d.a));
+  }
+  const txt = L.join('\n');
+  const done = ok => { el('copy-b').innerHTML = ok ? '&#10003; Copied - paste into Sheets' : 'Copy failed';
+    setTimeout(() => { el('copy-b').innerHTML = '&#128203; Copy for Sheets'; }, 2500); };
+  try { navigator.clipboard.writeText(txt).then(() => done(true), () => done(false)); } catch (e) { done(false); }
+};
+
+// ---------- agent stats ----------
+const dms = s => (s === null || s === undefined) ? '—' : Math.floor(Math.round(s) / 60) + ':' + pad(Math.round(s) % 60);
+const dur = s => { const v = Math.round(s || 0); return (v >= 3600 ? Math.floor(v / 3600) + 'h ' : '') + pad(Math.floor(v % 3600 / 60)) + 'm ' + pad(v % 60) + 's'; };
+// Stored one row per agent x queue x campaign, so any picker mix totals correctly here the same way
+// the live matrix rows do.
+function agentAgg(doc) {
+  const src = (doc && doc.agents) || [], hc = hasCampSplit(doc), by = new Map();
+  for (const v of src) {
+    if (!SEL.has(v.q) || (hc && !SELC.has(v.c || NO_CAMP))) continue;
+    const k = v.n + '|' + v.x;
+    let e = by.get(k);
+    if (!e) { e = { n: v.n, x: v.x, a: 0, s: 0, talk: 0, timed: 0, hd: 0, qs: new Map(), cps: new Map() }; by.set(k, e); }
+    e.a += v.a || 0; e.s += v.s || 0; e.talk += v.talk || 0; e.timed += v.timed || 0;
+    e.hd += (v.talk || 0) + (v.hold || 0) + (v.wrap || 0);
+    e.qs.set(v.q, (e.qs.get(v.q) || 0) + (v.a || 0));
+    const cn = v.c || NO_CAMP; e.cps.set(cn, (e.cps.get(cn) || 0) + (v.a || 0));
+  }
+  const rows = [...by.values()].map(e => Object.assign(e, {
+    qs: [...e.qs.entries()].sort((x, y) => y[1] - x[1]),
+    cps: [...e.cps.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])),
+    aht: e.timed ? Math.round(e.hd / e.timed) : null,
+  })).sort((x, y) => y.a - x.a || x.n.localeCompare(y.n));
+  return { rows, stored: src.length };
+}
+function renderAgents(doc) {
+  const b = agentAgg(doc), kpi = el('agkpi'), tbl = el('agtbl');
+  const box = (i, v, c, s) => '<div class="kpi"><i>' + i + '</i><b class="' + (c || '') + '">' + v + '</b>' + (s ? '<i style="text-transform:none;letter-spacing:0">' + s + '</i>' : '') + '</div>';
+  if (!b.stored) {
+    el('agnote').textContent = '';
+    kpi.innerHTML = '';
+    tbl.innerHTML = '<tbody><tr><td class="notice">' + ((doc && doc.date) || 'This day') +
+      ' was written before agent stats were stored, so it has none. Refresh that day with the current sync and they appear here.</td></tr></tbody>';
+    return;
+  }
+  const r = b.rows;
+  const tot = r.reduce((a, x) => ({ a: a.a + x.a, s: a.s + x.s, talk: a.talk + x.talk, hd: a.hd + x.hd, timed: a.timed + x.timed }),
+    { a: 0, s: 0, talk: 0, hd: 0, timed: 0 });
+  const aht = tot.timed ? Math.round(tot.hd / tot.timed) : null;
+  el('agnote').textContent = '(' + r.length + ' agent(s) · ' + tot.a + ' handled call(s) · 07:30 to ' +
+    hhmm(((doc.live || {}).window || {}).to || '') + ' IST)';
+  kpi.innerHTML =
+    box('Agents', r.length) +
+    box('Calls handled', tot.a) +
+    box('Total talk', dur(tot.talk), '', aht ? 'avg ' + dms(Math.round(tot.talk / tot.timed)) + ' per call' : '') +
+    box('Short calls', tot.s + ' <span class="z" style="font-size:14px">' + pct2(tot.s, tot.a) + '</span>', tot.a && tot.s / tot.a > 0.25 ? 'm' : '', 'under 1 min') +
+    box('Average AHT', dms(aht), '', 'talk + hold + wrap');
+  let h = '<thead><tr><th>Agent</th><th>Calls</th><th>Talk time</th><th>Short &lt;1m</th><th>Short %</th><th>AHT</th><th>Queues</th><th style="text-align:left">Campaigns handled</th></tr></thead><tbody>';
+  if (!r.length) h += '<tr><td colspan="8" class="notice">Nothing selected — tick at least one queue (and one campaign) above.</td></tr>';
+  for (const x of r) {
+    h += '<tr><td class="wrap">' + esc(x.n) + (x.x ? ' <span class="z">' + esc(x.x) + '</span>' : '') + '</td><td>' + x.a +
+         '</td><td>' + dur(x.talk) + '</td><td>' + x.s + '</td><td class="' + (x.a && x.s / x.a > 0.25 ? 'm' : 'z') + '">' + pct2(x.s, x.a) +
+         '</td><td>' + dms(x.aht) + '</td><td class="wrap">' + x.qs.map(q => esc(q[0]) + ' <span class="z">' + q[1] + '</span>').join(', ') +
+         '</td><td class="camps">' + x.cps.map(p => '<span class="chip">' + esc(p[0]) + ' <b>' + p[1] + '</b></span>').join('') + '</td></tr>';
+  }
+  if (r.length > 1) h += '<tr class="comb"><td>Combined (' + r.length + ')</td><td>' + tot.a + '</td><td>' + dur(tot.talk) +
+    '</td><td>' + tot.s + '</td><td>' + pct2(tot.s, tot.a) + '</td><td>' + dms(aht) + '</td><td></td><td></td></tr>';
+  tbl.innerHTML = h + '</tbody>';
+}
+
+
+function grid(doc) {
+  // Same shape as the page: one row per selected queue x campaign pair, boxes side by side, then Combined.
+  const keys = slotKeysOf(doc);
+  const hc = hasCampSplit(doc);
+  const pairs = pairsOf(doc).filter(p => SEL.has(p.queue) && (!hc || SELC.has(campOf(p))));
+  const inBox = (k, p) => (doc.slots[k].rows || []).find(x => pairId(x) === pairId(p)) || { answered: 0, missed: 0, grand: 0, sla: null };
+  const idc = hc ? ['Queue', 'Campaign'] : ['Queue'];
+  const tail = hc ? [''] : [];
+  const head1 = [...idc, ...keys.flatMap(k => [doc.slots[k].label, '', '', ''])];
+  const head2 = [...idc.map(() => ''), ...keys.flatMap(() => ['Answered', 'Missed', 'Grand Total', 'SLA %'])];
+  const rows = [head1, head2];
+  for (const p of pairs) {
+    const line = [p.queue, ...tail];
+    if (hc) line[1] = campOf(p);
+    for (const k of keys) {
+      const r = inBox(k, p);
+      line.push(r.answered, r.missed, r.grand, r.sla === null ? '' : r.sla);
+    }
+    rows.push(line);
+  }
+  if (pairs.length > 1) {
+    const line = ['Combined (' + pairs.length + ')', ...tail];
+    for (const k of keys) { const c = combine(selRows(doc.slots[k].rows)); line.push(c.answered, c.missed, c.grand, c.sla === null ? '' : c.sla); }
+    rows.push(line);
+  }
+  const line = [allSelected() ? 'Grand Total' : 'Grand Total (whole day)', ...tail];
+  for (const k of keys) { const t = doc.slots[k].total || {}; line.push(t.answered ?? '', t.missed ?? '', t.grand ?? '', t.sla ?? ''); }
+  rows.push(line);
+  const lt = (doc.live && doc.live.total) || {};
+  const w = (doc.live && doc.live.window) || {};
+  const till = 'TILL NOW ' + hhmm(w.from || '') + ' - ' + hhmm(w.to || '');
+  rows.push([]);
+  // With a filter on, the stored totals belong to the whole day, so the selection gets its own row first
+  // and the whole-day one is labelled, otherwise the download looks like it disagrees with the rows above.
+  if (!allSelected() && pairs.length) {
+    const c = combine(selRows(doc.live && doc.live.rows));
+    rows.push([till + ' (your selection)', ...tail, c.answered, c.missed, c.grand, c.sla === null ? '' : c.sla]);
+  }
+  rows.push([till + (allSelected() ? '' : ' (whole day)'), ...tail,
+    lt.answered ?? '', lt.missed ?? '', lt.grand ?? '', lt.sla ?? '']);
+  return rows;
+}
+// The CSV he pastes into his operations sheet: one line per queue x campaign, till-now numbers,
+// then a Grand Total line (total answered / total calls) - exactly his sheet's shape.
+function tillGrid(doc) {
+  const hc = hasCampSplit(doc);
+  const rows = selRows(doc.live && doc.live.rows);
+  const out = [['Queue', 'Campaign', 'Answered', 'Missed', 'Grand Total', 'SLA %']];
+  for (const r of rows) out.push([r.queue, hc ? campOf(r) : '', r.answered, r.missed, r.grand, rowSla(r) === null ? '' : rowSla(r) + '%']);
+  const c = combine(rows);
+  out.push(['Grand Total', '', c.answered, c.missed, c.grand, c.sla === null ? '' : c.sla + '%']);
+  return out;
+}
+function fileName(ext) { return 'FETCHER-' + ((CURRENT && CURRENT.date) || istNowDate()) + '.' + ext; }
+function save(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+function downloadCsv() {
+  if (!CURRENT) return;
+  const lines = tillGrid(CURRENT);
+  const csv = lines.map(r => r.map(c => {
+    const s = String(c ?? '');
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }).join(',')).join('\r\n');
+  save(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), fileName('csv'));
+}
+function downloadXlsx() {
+  if (!CURRENT) return;
+  try { save(new Blob([xlsx([{ name: 'SLA ' + CURRENT.date, rows: grid(CURRENT) }])],
+    { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName('xlsx'));
+  } catch (e) { alert('Excel build failed, use CSV: ' + ((e && e.message) || e)); }
+}
+
+// Minimal SpreadsheetML writer: cells are strings or numbers, stored uncompressed in the zip.
+function xlsx(sheets) {
+  const xmlEsc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const col = n => { let s = ''; n++; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = (n - r - 1) / 26; } return s; };
+  const sheetXml = rows => {
+    let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="30" customWidth="1"/></cols><sheetData>';
+    rows.forEach((r, ri) => {
+      x += '<row r="' + (ri + 1) + '">';
+      r.forEach((c, ci) => {
+        if (c === '' || c === null || c === undefined) return;
+        const ref = col(ci) + (ri + 1);
+        if (typeof c === 'number' && isFinite(c)) x += '<c r="' + ref + '"><v>' + c + '</v></c>';
+        else x += '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(c) + '</t></is></c>';
+      });
+      x += '</row>';
+    });
+    return x + '</sheetData></worksheet>';
+  };
+  const names = sheets.map((s, i) => ({ name: s.name.slice(0, 31).replace(/[[\]:*?/\\]/g, ' ') || ('Sheet' + (i + 1)), file: 'xl/worksheets/sheet' + (i + 1) + '.xml' }));
+  const enc = new TextEncoder();
+  const files = [
+    { name: '[Content_Types].xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      names.map(n => '<Override PartName="/' + n.file + '" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>') },
+    { name: '_rels/.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>') },
+    { name: 'xl/workbook.xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      names.map((n, i) => '<sheet name="' + xmlEsc(n.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>') },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      names.map((n, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="' + n.file.replace('xl/worksheets/', 'worksheets/') + '"/>').join('') + '</Relationships>') },
+    ...sheets.map((s, i) => ({ name: names[i].file, data: enc.encode(sheetXml(s.rows)) })),
+  ];
+  return zipStore(files);
+}
+function zipStore(files) {
+  const T = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); T[i] = c >>> 0; }
+  const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const enc = new TextEncoder();
+  const now = new Date();
+  const DT = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+  const DD = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  const u16 = n => [n & 255, (n >>> 8) & 255];
+  const u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  const parts = [], central = [];
+  let off = 0;
+  for (const f of files) {
+    const nm = enc.encode(f.name), body = f.data, c = crc(body);
+    // local file header: sig|ver|flag|method|time|date|crc|csize|usize|namelen|extralen  = 30 bytes
+    const lh = new Uint8Array([0x50, 0x4B, 3, 4, 20, 0, 8, 0, 0, 0, ...u16(DT), ...u16(DD),
+      ...u32(c), ...u32(body.length), ...u32(body.length), ...u16(nm.length), 0, 0]);
+    parts.push(lh, nm, body);
+    // central header: ...|namelen|extralen|commentlen|disk|intattr|extattr|offset = 46 bytes
+    central.push(new Uint8Array([0x50, 0x4B, 1, 2, 20, 0, 20, 0, 8, 0, 0, 0, ...u16(DT), ...u16(DD),
+      ...u32(c), ...u32(body.length), ...u32(body.length), ...u16(nm.length), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      ...u32(off)]), nm);
+    off += lh.length + nm.length + body.length;
+  }
+  const cd = new Uint8Array(central.reduce((a, b) => a + b.length, 0));
+  let p = 0; for (const b of central) { cd.set(b, p); p += b.length; }
+  const eocd = new Uint8Array([0x50, 0x4B, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cd.length), ...u32(off), 0, 0]);
+  const all = [...parts, cd, eocd];
+  const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+  let q = 0; for (const b of all) { out.set(b, q); q += b.length; }
+  return out;
+}
+
+// ---------- loading ----------
+async function loadDays() {
+  const snap = await db.collection('days').orderBy('date', 'desc').limit(60).get();
+  DAYS = snap.docs.map(d => { const x = d.data(); return { date: d.id, live: x.live, updatedAt: x.updatedAt }; });
+  const today = istNowDate();
+  // Today is always offered and always the default: it may not have a document yet
+  // (first write lands at 10:05 IST) and the page should still say "today".
+  const dates = DAYS.map(d => d.date);
+  if (!dates.includes(today)) dates.unshift(today);
+  dates.sort((a, b) => b.localeCompare(a));
+  const sel = el('day'), keep = userPicked;
+  const picked = keep && dates.includes(keep) ? keep : today;
+  sel.innerHTML = dates.map(d => '<option value="' + d + '">' + dayLabel(d) + '</option>').join('');
+  sel.value = picked;
+  return picked;
+}
+async function loadDay(date) {
+  if (!date) return null;
+  const snap = await db.collection('days').doc(date).get();
+  return snap.exists ? snap.data() : null;
+}
+function initFilters(doc) {
+  QUEUES = (doc && doc.queues && doc.queues.length ? doc.queues : (((doc && doc.live || {}).rows || []).map(r => r.queue)));
+  // Days written before 2026-10-31 have no campaign on their rows: CAMPS stays empty and the
+  // campaign picker explains itself instead of hiding every row.
+  CAMPS = hasCampSplit(doc)
+    ? ((doc.campaigns && doc.campaigns.length) ? doc.campaigns.slice()
+      : [...new Set(((doc.live || {}).rows || []).map(campOf))].sort((a, b) => a.localeCompare(b)))
+    : [];
+  let saved = null, savedc = null;
+  try { saved = JSON.parse(localStorage.getItem(SEL_KEY) || 'null'); } catch (e) {}
+  try { savedc = JSON.parse(localStorage.getItem(SELC_KEY) || 'null'); } catch (e) {}
+  const valid = Array.isArray(saved) ? saved.filter(q => QUEUES.includes(q)) : [];
+  SEL = new Set(valid.length ? valid : QUEUES);
+  const validc = Array.isArray(savedc) ? savedc.filter(c => CAMPS.includes(c)) : [];
+  SELC = new Set(CAMPS.length ? (validc.length ? validc : CAMPS) : []);
+}
+function saveSel() {
+  try { localStorage.setItem(SEL_KEY, JSON.stringify([...SEL])); } catch (e) {}
+  try { localStorage.setItem(SELC_KEY, JSON.stringify([...SELC])); } catch (e) {}
+}
+
+async function refresh(showBusy) {
+  el('proj').textContent = CFG.projectId;
+  if (showBusy) el('reload').disabled = true;
+  try {
+    const picked = await loadDays();
+    if (!picked) { el('boot').textContent = 'No day written yet. The first block lands at 10:05 IST.'; return; }
+    el('day').value = picked;
+    const doc = await loadDay(picked);
+    el('boot').hidden = true; el('app').hidden = false;
+    if (!doc) { CURRENT = null; QUEUES = []; CAMPS = []; renderPickers(); PD.set(picked, null);
+      await ensurePeriodDocs(picked); renderWaiting(picked);
+      el('stamp').textContent = 'no write yet for ' + picked + ' · auto refresh every 5 min · ' + new Date().toLocaleTimeString(); return; }
+    const same = CURRENT && CURRENT.date === doc.date;
+    CURRENT = doc;
+    if (!same) initFilters(doc);
+    PD.set(picked, doc);
+    await ensurePeriodDocs(picked);
+    renderPickers(); paintFilter('qlist', 'qsearch'); paintFilter('clist', 'csearch'); renderAll();
+    const when = doc.updatedAt ? new Date(doc.updatedAt) : null;
+    const ist = when ? new Date(when.getTime() + 19800000).toISOString().slice(11, 16) : '—';
+    el('stamp').textContent = 'written ' + ist + ' IST · auto refresh every 5 min · ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    el('boot').hidden = false; el('app').hidden = true;
+    el('boot').className = 'err';
+    el('boot').textContent = 'Could not read Firestore: ' + ((e && e.message) || e);
+  } finally { el('reload').disabled = false; }
+}
+
+el('reload').onclick = () => refresh(true);
+el('day').onchange = e => { userPicked = e.target.value; refresh(false); };
+el('qlist').onchange = e => {
+  const q = e.target && e.target.dataset && e.target.dataset.q;
+  if (!q) return;
+  if (e.target.checked) SEL.add(q); else SEL.delete(q);
+  saveSel(); el('qcount').textContent = SEL.size + ' of ' + QUEUES.length + ' selected'; renderAll();
+};
+el('clist').onchange = e => {
+  const c = e.target && e.target.dataset && e.target.dataset.c;
+  if (!c) return;
+  if (e.target.checked) SELC.add(c); else SELC.delete(c);
+  saveSel(); el('ccount').textContent = SELC.size + ' of ' + CAMPS.length + ' selected'; renderAll();
+};
+el('qall').onclick = () => { SEL = new Set(QUEUES); saveSel(); renderPickers(); renderAll(); };
+el('qnone').onclick = () => { SEL = new Set(); saveSel(); renderPickers(); renderAll(); };
+el('qill').onclick = () => { SEL = new Set(QUEUES.filter(q => /^IL CS/i.test(q))); saveSel(); renderPickers(); renderAll(); };
+el('call').onclick = () => { SELC = new Set(CAMPS); saveSel(); renderPickers(); renderAll(); };
+el('cnone').onclick = () => { SELC = new Set(); saveSel(); renderPickers(); renderAll(); };
+el('qsearch').oninput = () => paintFilter('qlist', 'qsearch');
+el('csearch').oninput = () => paintFilter('clist', 'csearch');
+el('xlsx').onclick = downloadXlsx;
+el('csv').onclick = downloadCsv;
+refresh(true);
+setInterval(() => refresh(false), AUTO_MS);
+</script>
+</body>
+</html>
