@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FETCHER · inbound SLA, queue + campaign</title>
+<title>Inbound SLA · hourly, queue + campaign</title>
 <style>
   :root {
     --bg: #0f1419; --panel: #171e26; --line: #26313d; --ink: #e6edf3; --dim: #8b98a5;
@@ -94,7 +94,7 @@
 </head>
 <body>
 <header>
-  <h1>FETCHER <span>inbound SLA · queue + campaign · 07:30AM-8PM</span></h1>
+  <h1>Inbound SLA <span>hourly · queue + campaign · 07:30AM-8PM</span></h1>
   <select id="day" title="Pick a day"></select>
   <button id="reload">&#8635; Refresh</button>
   <span class="spacer"></span>
@@ -877,7 +877,7 @@ function tillGrid(doc) {
   out.push(['Grand Total', '', c.answered, c.missed, c.grand, c.sla === null ? '' : c.sla + '%']);
   return out;
 }
-function fileName(ext) { return 'FETCHER-' + ((CURRENT && CURRENT.date) || istNowDate()) + '.' + ext; }
+function fileName(ext) { return 'SLA-' + ((CURRENT && CURRENT.date) || istNowDate()) + '.' + ext; }
 function save(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
